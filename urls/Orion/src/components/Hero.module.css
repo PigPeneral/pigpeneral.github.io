@@ -1,0 +1,75 @@
+/* 版面（100dvh、padding）由 ui.module.css 的 Section 提供，這裡只管內容排版 */
+
+.hero > div {
+	display: flex;
+	flex-direction: column;
+	/* 扣掉 Section 上下 padding，讓提示固定沉在底部、招呼語在剩餘空間中置中 */
+	min-height: calc(100dvh - var(--header-h) - var(--space-m) - var(--space-l));
+}
+
+.stage {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-m);
+	margin-block: auto;
+}
+
+.greeting {
+	max-width: 18em;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--text-main);
+	font: inherit;
+	font-size: var(--step-3);
+	font-weight: 300;
+	line-height: 1.45;
+	letter-spacing: 0.01em;
+	text-align: left;
+	text-wrap: balance;
+	cursor: pointer;
+	animation: pop 0.5s ease-out;
+}
+
+.greeting:hover { color: #fff; }
+
+@keyframes pop {
+	from { opacity: 0; transform: translateY(10px); }
+	to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.greeting { animation: none; }
+}
+
+.meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.5em 1.25em;
+	font-size: var(--step--1);
+	color: var(--text-dim);
+}
+
+.meta code {
+	color: var(--accent-cyan);
+	font-size: 0.95em;
+	word-break: break-all;
+}
+
+.reroll {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--text-dim);
+	font: inherit;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+	cursor: pointer;
+}
+
+.reroll:hover { color: var(--text-main); }
+
+@media (pointer: coarse) {
+	.reroll { min-height: 2.75rem; }
+}

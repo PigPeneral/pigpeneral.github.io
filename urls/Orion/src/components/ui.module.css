@@ -1,0 +1,256 @@
+/* ---- 段落 ---- */
+
+.section {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 100vh;
+	min-height: 100dvh;
+	padding: calc(var(--header-h) + var(--space-m)) var(--space-m) var(--space-l);
+}
+
+.section[data-align="start"] {
+	align-items: flex-start;
+}
+
+.inner {
+	width: min(60rem, 100%);
+}
+
+.sectionHead {
+	max-width: var(--measure);
+	margin-bottom: var(--space-m);
+}
+
+.sectionTitle {
+	font-size: var(--step-2);
+	font-weight: 400;
+	line-height: 1.3;
+	letter-spacing: 0.01em;
+}
+
+.sectionLead {
+	margin-top: 0.75em;
+	color: var(--text-dim);
+	line-height: 1.8;
+}
+
+/* ---- 往下捲動提示 ---- */
+
+.hint {
+	align-self: center;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.25rem;
+	margin-top: var(--space-m);
+	color: var(--text-dim);
+	font-size: var(--step--1);
+	text-decoration: none;
+	transition: color 0.15s ease;
+}
+
+.hint:hover { color: var(--accent-cyan); }
+
+.hint svg { animation: nudge 1.8s ease-in-out infinite; }
+
+@keyframes nudge {
+	0%, 100% { transform: translateY(0); }
+	50% { transform: translateY(5px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.hint svg { animation: none; }
+}
+
+/* ---- 側邊章節導覽（空間不夠時隱藏） ---- */
+
+.dots {
+	position: fixed;
+	right: 1.25rem;
+	top: 50%;
+	transform: translateY(-50%);
+	z-index: 20;
+	display: flex;
+	flex-direction: column;
+	gap: 0.9rem;
+}
+
+.dot {
+	position: relative;
+	display: block;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	border: 1px solid var(--text-dim);
+	transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.dot:hover { border-color: var(--accent-cyan); }
+
+.dotActive {
+	background: var(--accent-cyan);
+	border-color: var(--accent-cyan);
+	transform: scale(1.2);
+}
+
+.dotLabel {
+	position: absolute;
+	right: 1.5rem;
+	top: 50%;
+	transform: translateY(-50%);
+	white-space: nowrap;
+	font-size: var(--step--1);
+	color: var(--text-main);
+	background: var(--bg-deep);
+	border: 1px solid var(--border-soft);
+	border-radius: 6px;
+	padding: 0.2rem 0.55rem;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.15s ease;
+}
+
+.dot:hover .dotLabel,
+.dot:focus-visible .dotLabel { opacity: 1; }
+
+@media (max-width: 62rem) {
+	.dots { display: none; }
+}
+
+/* ---- 資料表 ---- */
+
+.glass {
+	background: var(--bg-panel);
+	border: 1px solid var(--border-soft);
+	border-radius: 12px;
+	padding: var(--space-m);
+}
+
+.tableHeader { margin-bottom: var(--space-s); }
+
+.tableTitle {
+	font-size: var(--step-1);
+	font-weight: 500;
+	color: var(--accent-cyan);
+	letter-spacing: 0.02em;
+}
+
+.tableSubtitle {
+	margin-top: 0.25em;
+	font-size: var(--step--1);
+	color: var(--text-dim);
+}
+
+/* 瀑布流欄數由欄寬自動決定：容器放得下幾個 16rem 就是幾欄，不寫死斷點。
+   用 columns 而不是 grid，是讓每欄高度各自獨立，內容長短不一時不會互相擠壓。 */
+.grid {
+	columns: 16rem;
+	column-gap: var(--space-s);
+}
+
+.cell {
+	break-inside: avoid;
+	margin-bottom: var(--space-s);
+	padding: 0.85em 1em;
+	border-radius: 8px;
+	background: rgba(90, 215, 232, 0.04);
+	border: 1px solid transparent;
+	transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.cell:hover {
+	border-color: var(--border-soft);
+	background: var(--accent-cyan-dim);
+}
+
+.cellLabel {
+	margin-bottom: 0.3em;
+	font-size: var(--step--1);
+	color: var(--text-dim);
+}
+
+.cellValue {
+	font-size: var(--step-0);
+	color: var(--text-main);
+	word-break: break-all;
+	line-height: 1.5;
+}
+
+.hoverable {
+	border-bottom: 1px dotted var(--accent-cyan);
+	cursor: help;
+	color: var(--text-main);
+}
+
+.tooltipWrapper {
+	position: relative;
+	display: inline-block;
+}
+
+.tooltipBox {
+	position: absolute;
+	bottom: 125%;
+	left: 0;
+	z-index: 10;
+	width: max-content;
+	max-width: min(16rem, 80vw);
+	padding: 0.6em 0.85em;
+	background: var(--bg-deep);
+	border: 1px solid var(--accent-cyan);
+	color: var(--text-main);
+	font-size: var(--step--1);
+	line-height: 1.6;
+	border-radius: 6px;
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+/* 觸控裝置或很窄的視窗：不浮在上方，改成在標籤下方展開，避免超出畫面 */
+@media (hover: none), (max-width: 40rem) {
+	.tooltipWrapper { display: block; }
+	.tooltipBox {
+		position: static;
+		display: block;
+		width: auto;
+		max-width: none;
+		margin-top: 0.4em;
+		box-shadow: none;
+	}
+}
+
+/* ---- 篩選 ---- */
+
+.filterBar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	margin-bottom: var(--space-s);
+}
+
+.filterChip {
+	padding: 0.4em 0.9em;
+	border-radius: 999px;
+	border: 1px solid var(--border-soft);
+	background: transparent;
+	color: var(--text-dim);
+	font: inherit;
+	font-size: var(--step--1);
+	cursor: pointer;
+	transition: all 0.15s ease;
+}
+
+.filterChip:hover {
+	border-color: var(--accent-cyan);
+	color: var(--text-main);
+}
+
+.filterChipActive {
+	background: var(--accent-cyan-dim);
+	color: var(--accent-cyan);
+	border-color: var(--accent-cyan);
+}
+
+@media (pointer: coarse) {
+	.filterChip { min-height: 2.75rem; padding-inline: 1.1em; }
+}

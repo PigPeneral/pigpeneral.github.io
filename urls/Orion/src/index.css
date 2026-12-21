@@ -1,114 +1,101 @@
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+	--bg-deep: #0a0e1a;
+	--bg-panel: #0f1526;
+	--accent-cyan: #5ad7e8;
+	--accent-cyan-dim: rgba(90, 215, 232, 0.15);
+	--accent-amber: #ffb86b;
+	--accent-violet: #b79cff;
+	--text-main: #e8edf5;
+	--text-dim: #8e9bb3;
+	--border-soft: rgba(90, 215, 232, 0.12);
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+	--sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+	--mono: ui-monospace, "SF Mono", Consolas, "Noto Sans Mono", monospace;
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+	/* ---- 流體尺度 ----
+	   所有 clamp() 都是「視窗寬 320px 時取 min、1280px 時取 max，中間線性插值」：
+	   vw 係數 = (max - min) / 9.6　　截距(px) = min - (max - min) / 3
+	   要改尺寸時，只要代入新的 min / max 重算這兩個數字即可。 */
+	--step--1: clamp(0.8125rem, 0.792rem + 0.104vw, 0.875rem); /* 13 → 14px：註解、標籤 */
+	--step-0: clamp(1rem, 0.958rem + 0.208vw, 1.125rem); /* 16 → 18px：內文 */
+	--step-1: clamp(1.125rem, 1.042rem + 0.417vw, 1.375rem); /* 18 → 22px：小標 */
+	--step-2: clamp(1.625rem, 1.375rem + 1.25vw, 2.375rem); /* 26 → 38px：段落標題 */
+	--step-3: clamp(1.625rem, 1.083rem + 2.708vw, 3.25rem); /* 26 → 52px：首頁招呼語 */
 
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
+	--space-s: clamp(0.75rem, 0.667rem + 0.417vw, 1rem); /* 12 → 16px */
+	--space-m: clamp(1rem, 0.833rem + 0.833vw, 1.5rem); /* 16 → 24px */
+	--space-l: clamp(2rem, 1.333rem + 3.333vw, 4rem); /* 32 → 64px */
+
+	/* 中文每個字約 1em 寬，所以 32em ≈ 每行 32 字，是舒適的行長 */
+	--measure: 32em;
+	--header-h: 3.5rem;
+
+	color-scheme: dark;
+	font-family: var(--sans);
+	text-rendering: optimizeLegibility;
+	-webkit-font-smoothing: antialiased;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
 }
 
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
+/* 錨點跳轉用平滑捲動；滾輪捲動不受影響。
+   刻意不使用 scroll-snap：段落高度不一，snap 會和滾輪打架。 */
+html {
+	scroll-behavior: smooth;
+	scroll-padding-top: var(--header-h);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html { scroll-behavior: auto; }
 }
 
 body {
 	margin: 0;
-	background: #0a0e1a;
-	color: #e8edf5;
-	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+	background: var(--bg-deep);
+	color: var(--text-main);
+	font-size: var(--step-0);
+	line-height: 1.7;
+	line-break: strict;
+	text-autospace: normal;
 }
 
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
+/* 標題讓每行長度平均，內文避免孤字 */
+h1, h2, h3 { text-wrap: balance; }
+p { text-wrap: pretty; }
+
+/* 星空背景：只用 CSS 漸層點出幾顆星，不載入任何圖片 */
+body::before {
+	content: "";
+	position: fixed;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
+	background-image:
+		radial-gradient(1.5px 1.5px at 12% 18%, rgba(255, 255, 255, 0.55), transparent),
+		radial-gradient(1px 1px at 27% 72%, rgba(255, 255, 255, 0.4), transparent),
+		radial-gradient(1px 1px at 41% 33%, rgba(255, 255, 255, 0.35), transparent),
+		radial-gradient(1.5px 1.5px at 58% 84%, rgba(255, 255, 255, 0.5), transparent),
+		radial-gradient(1px 1px at 66% 12%, rgba(255, 255, 255, 0.4), transparent),
+		radial-gradient(1.5px 1.5px at 79% 47%, rgba(90, 215, 232, 0.6), transparent),
+		radial-gradient(1px 1px at 91% 76%, rgba(255, 255, 255, 0.35), transparent),
+		radial-gradient(1px 1px at 5% 55%, rgba(255, 255, 255, 0.3), transparent),
+		radial-gradient(60rem 40rem at 85% -10%, rgba(90, 215, 232, 0.07), transparent);
 }
 
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
-p {
-  margin: 0;
+h1, h2, h3, p { margin: 0; }
+
+code { font-family: var(--mono); }
+
+a:focus-visible,
+button:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+	outline: 2px solid var(--accent-cyan);
+	outline-offset: 3px;
 }
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
-}
-
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
-}
+::selection { background: var(--accent-cyan-dim); }
