@@ -20,7 +20,8 @@
 	--step-0: clamp(1rem, 0.958rem + 0.208vw, 1.125rem); /* 16 → 18px：內文 */
 	--step-1: clamp(1.125rem, 1.042rem + 0.417vw, 1.375rem); /* 18 → 22px：小標 */
 	--step-2: clamp(1.625rem, 1.375rem + 1.25vw, 2.375rem); /* 26 → 38px：段落標題 */
-	--step-3: clamp(1.625rem, 1.083rem + 2.708vw, 3.25rem); /* 26 → 52px：首頁招呼語 */
+	--step-3: clamp(1.625rem, 1.083rem + 2.708vw, 3.25rem); /* 26 → 52px */
+	--step-lead: clamp(1.5rem, 1.083rem + 2.083vw, 2.75rem); /* 24 → 44px：首頁招呼語 */
 
 	--space-s: clamp(0.75rem, 0.667rem + 0.417vw, 1rem); /* 12 → 16px */
 	--space-m: clamp(1rem, 0.833rem + 0.833vw, 1.5rem); /* 16 → 24px */

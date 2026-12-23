@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import type { NavItem, NavCategory } from "../datas/navs";
-import { INFO_TEXTS } from "../datas/infotexts";
+import { useMemo } from "react";
+import type { BrowserDef, NavCategory } from "../datas/browser";
+import { useTexts } from "../locales/LocaleContext";
+import { animateScrollTo } from "../utils/pagedScroll";
 import styles from "./ui.module.css";
 
 // ---- Tooltip ----
@@ -52,10 +54,28 @@ export const Tooltip = ({ text, children }: TooltipProps) => {
 interface TableProps {
 	title?: string;
 	subtitle?: string;
-	items: NavItem[];
+	items: readonly BrowserDef[];
 }
 
 export const Table = ({ title, subtitle, items }: TableProps) => {
+	const t = useTexts();
+
+	// 值在「顯示時」才讀取（不是載入時），讀不到（丟例外、undefined、null）就顯示不支援
+	const rows = useMemo(
+		() =>
+			items.map((def) => {
+				let value: string | null | undefined;
+				try {
+					value = def.read();
+				} catch {
+					value = null;
+				}
+				if (value === "" && def.empty) value = t.ui.values[def.empty];
+				return { def, value: value || t.ui.values.notSupported };
+			}),
+		[items, t]
+	);
+
 	return (
 		<div className={styles.glass}>
 			{(title || subtitle) && (
@@ -65,20 +85,21 @@ export const Table = ({ title, subtitle, items }: TableProps) => {
 				</div>
 			)}
 			<div className={styles.grid}>
-				{items.map((item) => {
-					const info = INFO_TEXTS[item.label];
+				{rows.map(({ def, value }) => {
+					const info = t.browser.infos[def.id];
+					const label = t.browser.titles[def.id];
 					return (
-						<div className={styles.cell} key={item.label}>
+						<div className={styles.cell} key={def.id}>
 							<div className={styles.cellLabel}>
 								{info ? (
 									<Tooltip text={info.summary}>
-										<span className={styles.hoverable}>{item.title}</span>
+										<span className={styles.hoverable}>{label}</span>
 									</Tooltip>
 								) : (
-									item.title
+									label
 								)}
 							</div>
-							<div className={styles.cellValue}>{item.returns}</div>
+							<div className={styles.cellValue}>{value}</div>
 						</div>
 					);
 				})}
@@ -150,10 +171,19 @@ export const SectionHead = ({ title, lead }: SectionHeadProps) => (
 interface ScrollHintProps {
 	href: string;
 	label: string;
+	onActivate?: () => void; // 有提供時，點擊改走自訂的捲動動畫（href 仍保留給鍵盤與無 JS 情境）
 }
 
-export const ScrollHint = ({ href, label }: ScrollHintProps) => (
-	<a className={styles.hint} href={href}>
+export const ScrollHint = ({ href, label, onActivate }: ScrollHintProps) => (
+	<a
+		className={styles.hint}
+		href={href}
+		onClick={(e) => {
+			if (!onActivate) return;
+			e.preventDefault();
+			onActivate();
+		}}
+	>
 		<span>{label}</span>
 		<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
 			<path d="M4 7.5 10 13.5 16 7.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
@@ -168,6 +198,7 @@ interface SectionNavProps {
 }
 
 export const SectionNav = ({ items }: SectionNavProps) => {
+	const t = useTexts();
 	const [active, setActive] = useState(items[0]?.id ?? "");
 
 	useEffect(() => {
@@ -185,7 +216,7 @@ export const SectionNav = ({ items }: SectionNavProps) => {
 	}, [items]);
 
 	return (
-		<nav className={styles.dots} aria-label="頁面段落">
+		<nav className={styles.dots} aria-label={t.ui.sectionNavLabel}>
 			{items.map((it) => (
 				<a
 					key={it.id}
@@ -193,6 +224,13 @@ export const SectionNav = ({ items }: SectionNavProps) => {
 					className={it.id === active ? `${styles.dot} ${styles.dotActive}` : styles.dot}
 					aria-label={it.label}
 					aria-current={it.id === active ? "true" : undefined}
+					onClick={(e) => {
+						const el = document.getElementById(it.id);
+						if (!el) return;
+						e.preventDefault();
+						animateScrollTo(el.getBoundingClientRect().top + window.scrollY);
+						window.history.replaceState(null, "", `#${it.id}`); // 保持網址可分享，但不觸發 hashchange
+					}}
 				>
 					<span className={styles.dotLabel}>{it.label}</span>
 				</a>
@@ -200,3 +238,6 @@ export const SectionNav = ({ items }: SectionNavProps) => {
 		</nav>
 	);
 };
+
+// 段落底部的小字說明
+export const Note = ({ children }: { children: ReactNode }) => <p className={styles.note}>{children}</p>;

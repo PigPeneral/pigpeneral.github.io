@@ -254,3 +254,14 @@
 @media (pointer: coarse) {
 	.filterChip { min-height: 2.75rem; padding-inline: 1.1em; }
 }
+
+/* ---- 小字說明 ---- */
+
+.note {
+	max-width: var(--measure);
+	margin-top: var(--space-s);
+	font-size: var(--step--1);
+	line-height: 1.8;
+	color: var(--text-dim);
+	text-wrap: pretty;
+}

@@ -1,50 +1,73 @@
-/* 版面（100dvh、padding）由 ui.module.css 的 Section 提供，這裡只管內容排版 */
+/* 版面（100dvh、padding）由 ui.module.css 的 Section 提供，這裡只管內容排版。
+   排版參考 Apple 設定畫面：置中、大面積留白、極細的大字。
+   只有「關鍵字」被強調；其餘文字同色同級，不另做淡色層次。 */
 
 .hero > div {
 	display: flex;
 	flex-direction: column;
-	/* 扣掉 Section 上下 padding，讓提示固定沉在底部、招呼語在剩餘空間中置中 */
+	/* 扣掉 Section 上下 padding，讓下方固定區沉在底部、變動區在剩餘空間中置中 */
 	min-height: calc(100dvh - var(--header-h) - var(--space-m) - var(--space-l));
 }
 
+/* 變動區：句子 + 來源說明 */
 .stage {
 	display: flex;
 	flex-direction: column;
+	align-items: center;
 	gap: var(--space-m);
 	margin-block: auto;
+	text-align: center;
 }
 
-.greeting {
-	max-width: 18em;
+.sentence {
+	/* 預留兩行高（line-height 1.5 × 2）：句子長短不同時，文字起點與下方說明都不會跳動 */
+	min-height: 3em;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: flex-start;
+	gap: 0.15em;
+	width: 100%;
 	padding: 0;
 	border: 0;
 	background: none;
 	color: var(--text-main);
 	font: inherit;
-	font-size: var(--step-3);
-	font-weight: 300;
-	line-height: 1.45;
-	letter-spacing: 0.01em;
-	text-align: left;
-	text-wrap: balance;
+	font-size: var(--step-lead);
+	font-weight: 200;
+	line-height: 1.5;
+	text-align: center;
 	cursor: pointer;
-	animation: pop 0.5s ease-out;
+	animation: appear 0.9s ease-out;
 }
 
-.greeting:hover { color: #fff; }
+/* 分行由資料決定，每行是一個區塊，只做平衡斷行 */
+.line {
+	display: block;
+	max-width: 100%;
+	text-wrap: balance;
+}
 
-@keyframes pop {
-	from { opacity: 0; transform: translateY(10px); }
-	to { opacity: 1; transform: none; }
+/* 關鍵字：唯一的強調 */
+.em {
+	font-weight: 500;
+	color: var(--accent-cyan);
+}
+
+/* 換句時的出現方式：淡入、微微上浮、由模糊變清晰 */
+@keyframes appear {
+	from { opacity: 0; transform: translateY(0.4em); filter: blur(8px); }
+	to { opacity: 1; transform: none; filter: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.greeting { animation: none; }
+	.sentence { animation: none; }
 }
 
 .meta {
 	display: flex;
 	flex-wrap: wrap;
+	justify-content: center;
 	align-items: baseline;
 	gap: 0.5em 1.25em;
 	font-size: var(--step--1);
@@ -72,4 +95,32 @@
 
 @media (pointer: coarse) {
 	.reroll { min-height: 2.75rem; }
+}
+
+/* 固定區：標語（h1）與往下提示。內容不變，所以放在變動區的下方 */
+.foot {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--space-s);
+}
+
+.caption {
+	display: flex;
+	align-items: center;
+	gap: 0.7em;
+	font-size: var(--step--1);
+	font-weight: 400;
+	letter-spacing: 0.06em;
+	color: var(--text-dim);
+}
+
+.caption::before {
+	content: "";
+	flex: none;
+	width: 0.5em;
+	height: 0.5em;
+	border-radius: 50%;
+	background: var(--accent-cyan);
+	box-shadow: 0 0 0.9em var(--accent-cyan);
 }

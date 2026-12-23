@@ -1,11 +1,8 @@
 // 網址靜態分析：把輸入當成純字串拆解，只比對 datas/urlDict.ts 的字典。
 // 這個檔案不使用 fetch、不建立任何連線，也不呼叫 new URL()（避免不合法網址直接丟例外）。
 
-import {
-	SCHEMES, NO_AUTHORITY_SCHEMES, DEFAULT_PORTS, PORTS, TLDS, SECOND_LEVEL, HOSTING,
-	KNOWN_SITES, SUBDOMAINS, PHISH_WORDS, PATH_WORDS, EXTENSIONS, QUERY_KEYS, LANG_CODES,
-} from "../datas/urlDict";
-import type { Level } from "../datas/urlDict";
+import type { UrlDicts } from "../datas/url/build";
+import type { Level } from "../datas/url/types";
 
 export type { Level };
 export type PartKey = "scheme" | "userinfo" | "host" | "port" | "path" | "query" | "fragment" | "sep" | "unknown";
@@ -30,11 +27,6 @@ export interface UrlAnalysis {
 
 type Add = (part: PartKey, raw: string, title: string, note: string, level?: Level) => void;
 
-const BRANDS = new Map<string, string>();
-for (const site of Object.values(KNOWN_SITES)) {
-	if (site.brand) BRANDS.set(site.brand, site.name);
-}
-
 const decPath = (s: string) => {
 	try {
 		return decodeURIComponent(s);
@@ -45,7 +37,7 @@ const decPath = (s: string) => {
 const decQuery = (s: string) => decPath(s.replace(/\+/g, " "));
 const clip = (s: string, n = 60) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
-export function analyzeUrl(input: string): UrlAnalysis | null {
+export function analyzeUrl(input: string, d: UrlDicts): UrlAnalysis | null {
 	const raw = input.trim();
 	if (!raw) return null;
 
@@ -75,16 +67,16 @@ export function analyzeUrl(input: string): UrlAnalysis | null {
 		rest = rest.slice(withAuthority[0].length);
 		seg("scheme", scheme);
 		seg("sep", "://");
-		analyzeScheme(scheme, add);
+		analyzeScheme(scheme, add, d);
 	} else {
 		const noAuthority = rest.match(/^([a-zA-Z][a-zA-Z0-9+.-]*):/);
-		if (noAuthority && NO_AUTHORITY_SCHEMES.has(noAuthority[1].toLowerCase())) {
+		if (noAuthority && d.NO_AUTHORITY_SCHEMES.has(noAuthority[1].toLowerCase())) {
 			scheme = noAuthority[1];
 			const body = rest.slice(noAuthority[0].length);
 			seg("scheme", scheme);
 			seg("sep", ":");
 			seg("path", body);
-			analyzeScheme(scheme, add);
+			analyzeScheme(scheme, add, d);
 			analyzeOpaque(scheme.toLowerCase(), body, add);
 			return { segments, findings };
 		}
@@ -127,8 +119,8 @@ export function analyzeUrl(input: string): UrlAnalysis | null {
 		seg("port", port);
 	}
 
-	analyzeHost(host, add);
-	if (port !== null) analyzePort(port, scheme, add);
+	analyzeHost(host, add, d);
+	if (port !== null) analyzePort(port, scheme, add, d);
 
 	// ---- 3. 路徑／查詢／片段 ----
 	const hashIdx = tail.indexOf("#");
@@ -148,8 +140,8 @@ export function analyzeUrl(input: string): UrlAnalysis | null {
 		seg("fragment", fragment);
 	}
 
-	analyzePath(path, add);
-	if (query !== null) analyzeQuery(query, add);
+	analyzePath(path, add, d);
+	if (query !== null) analyzeQuery(query, add, d);
 	if (fragment !== null) analyzeFragment(fragment, add);
 
 	return { segments, findings };
@@ -157,8 +149,8 @@ export function analyzeUrl(input: string): UrlAnalysis | null {
 
 // ---------------------------------------------------------------
 
-function analyzeScheme(scheme: string, add: Add) {
-	const e = SCHEMES[scheme.toLowerCase()];
+function analyzeScheme(scheme: string, add: Add, d: UrlDicts) {
+	const e = d.SCHEMES[scheme.toLowerCase()];
 	if (e) {
 		add("scheme", scheme, e[0], e[1], e[2] ?? "known");
 	} else {
@@ -195,7 +187,7 @@ function analyzeUserinfo(userinfo: string, add: Add) {
 const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 const ODD_IP = /^(0x[0-9a-f]+|\d+)(\.(0x[0-9a-f]+|\d+))*$/i;
 
-function analyzeHost(hostRaw: string, add: Add) {
+function analyzeHost(hostRaw: string, add: Add, d: UrlDicts) {
 	if (!hostRaw) {
 		add("host", "", "沒有主機名稱", "主機位置是空的，瀏覽器無法判斷要連去哪裡。", "warn");
 		return;
@@ -235,10 +227,10 @@ function analyzeHost(hostRaw: string, add: Add) {
 		return;
 	}
 
-	analyzeDomain(host, add);
+	analyzeDomain(host, add, d);
 }
 
-function analyzeDomain(host: string, add: Add) {
+function analyzeDomain(host: string, add: Add, d: UrlDicts) {
 	const labels = host.split(".");
 
 	if (labels.some((l) => l === "")) {
@@ -260,10 +252,10 @@ function analyzeDomain(host: string, add: Add) {
 	const last2 = labels.slice(-2).join(".");
 	const tld = labels[labels.length - 1];
 	let registrable = last2;
-	const hosting = HOSTING[last2];
-	const second = SECOND_LEVEL[last2];
+	const hosting = d.HOSTING[last2];
+	const second = d.SECOND_LEVEL[last2];
 
-	const tldEntry = TLDS[tld];
+	const tldEntry = d.TLDS[tld];
 	if (tldEntry) add("host", `.${tld}`, tldEntry[0], tldEntry[1], tldEntry[2] ?? "known");
 	else add("host", `.${tld}`, "不在字典中的頂級網域", `「.${tld}」沒有收錄在字典裡，可能是較新或較冷門的網域後綴。`, "guess");
 
@@ -279,7 +271,7 @@ function analyzeDomain(host: string, add: Add) {
 	}
 
 	if (!hosting) {
-		const site = KNOWN_SITES[registrable];
+		const site = d.KNOWN_SITES[registrable];
 		const nameLabel = registrable.split(".")[0];
 		if (site) {
 			add("host", registrable, `已辨識：${site.name}`, site.short ? `${site.note}短網址會把真正的目的地藏起來，點開前無法得知會去哪裡。` : site.note, site.short ? "warn" : "known");
@@ -296,7 +288,7 @@ function analyzeDomain(host: string, add: Add) {
 	const subs = labels.slice(0, Math.max(0, labels.length - regLen));
 	const unknownSubs: string[] = [];
 	for (const s of subs) {
-		const e = SUBDOMAINS[s];
+		const e = d.SUBDOMAINS[s];
 		if (e) add("host", s, `子網域：${e[0]}`, e[1], e[2] ?? "known");
 		else unknownSubs.push(s);
 	}
@@ -311,19 +303,19 @@ function analyzeDomain(host: string, add: Add) {
 	// 託管平台本身的名稱（例如 github.io 的 github）不算品牌冒用
 	const brandScope = hosting ? labels.slice(0, -2).join(".") : host;
 	const tokens = brandScope.split(/[.-]/);
-	for (const [brand, name] of BRANDS) {
-		if (tokens.includes(brand) && KNOWN_SITES[registrable]?.brand !== brand) {
+	for (const [brand, name] of d.BRANDS) {
+		if (tokens.includes(brand) && d.KNOWN_SITES[registrable]?.brand !== brand) {
 			add("host", brand, `網址中出現「${name}」，但網域不是官方的`, `網域真正的註冊名稱是「${registrable}」。品牌名稱出現在子網域或其他位置，是假冒網站常見的手法；也可能只是剛好同名。請以註冊網域為準。`, "warn");
 			break;
 		}
 	}
-	const phish = tokens.filter((t) => PHISH_WORDS.has(t));
+	const phish = tokens.filter((t) => d.PHISH_WORDS.has(t));
 	if (phish.length) {
 		add("host", [...new Set(phish)].join(", "), "含有常見於釣魚網址的字眼", "這些字在釣魚網址中出現頻率偏高，只是統計上的特徵，正常網站也會用。", "guess");
 	}
 }
 
-function analyzePort(port: string, scheme: string | null, add: Add) {
+function analyzePort(port: string, scheme: string | null, add: Add, d: UrlDicts) {
 	if (port === "") {
 		add("port", "", "埠號是空的", "冒號後面沒有數字，瀏覽器會改用預設埠。", "guess");
 		return;
@@ -333,8 +325,8 @@ function analyzePort(port: string, scheme: string | null, add: Add) {
 		add("port", port, "無效的埠號", "埠號最大只到 65535。", "warn");
 		return;
 	}
-	const def = scheme ? DEFAULT_PORTS[scheme.toLowerCase()] : undefined;
-	const p = PORTS[n];
+	const def = scheme ? d.DEFAULT_PORTS[scheme.toLowerCase()] : undefined;
+	const p = d.PORTS[n];
 	if (def === n) {
 		add("port", port, "預設埠", `這是 ${scheme} 的預設埠，通常會省略不寫。`, "known");
 	} else if (p) {
@@ -352,7 +344,7 @@ const HEX = /^[0-9a-f]{16,}$/i;
 const TOKENISH = /^[A-Za-z0-9_-]{20,}$/;
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)+$/i;
 
-function analyzePath(path: string, add: Add) {
+function analyzePath(path: string, add: Add, d: UrlDicts) {
 	if (path === "") {
 		add("path", "", "沒有路徑", "省略路徑時，瀏覽器會當作根目錄 /，也就是網站首頁。", "plain");
 		return;
@@ -366,57 +358,57 @@ function analyzePath(path: string, add: Add) {
 		add("path", "/", "結尾斜線", "結尾的 / 通常表示這是一個資料夾（或目錄頁）。", "plain");
 	}
 	parts.forEach((s, i) => {
-		const d = decPath(s);
-		const lower = d.toLowerCase();
-		const encoded = d !== s ? ` 原始寫法經過百分比編碼，解碼後是「${clip(d)}」。` : "";
+		const dec = decPath(s);
+		const lower = dec.toLowerCase();
+		const encoded = dec !== s ? ` 原始寫法經過百分比編碼，解碼後是「${clip(dec)}」。` : "";
 		const out = (title: string, note: string, level: Level = "known") => add("path", s, title, note + encoded, level);
 
-		if (d.split("/").includes("..") || d === ".") {
+		if (dec.split("/").includes("..") || dec === ".") {
 			out("路徑回溯", "「..」代表上一層資料夾，出現在網址中可能是想讀取不該公開的檔案（路徑穿越攻擊）。", "warn");
 			return;
 		}
-		if (/\.(\w{2,5})\.(exe|scr|bat|cmd|js|vbs|ps1|msi|jar)$/i.test(d)) {
+		if (/\.(\w{2,5})\.(exe|scr|bat|cmd|js|vbs|ps1|msi|jar)$/i.test(dec)) {
 			out("雙重副檔名", "檔名用無害的副檔名（如 .pdf）當幌子，實際結尾卻是可執行檔，是常見的偽裝手法。", "warn");
 			return;
 		}
-		const word = PATH_WORDS[lower];
+		const word = d.PATH_WORDS[lower];
 		if (word) {
 			out(word[0], word[1], word[2] ?? "known");
 			return;
 		}
 		const ext = lower.match(/\.([a-z0-9]{1,8})$/);
-		if (ext && i === parts.length - 1 && EXTENSIONS[ext[1]]) {
-			const e = EXTENSIONS[ext[1]];
+		if (ext && i === parts.length - 1 && d.EXTENSIONS[ext[1]]) {
+			const e = d.EXTENSIONS[ext[1]];
 			out(e[0], e[1], e[2] ?? "known");
 			return;
 		}
-		if (i === 0 && LANG_CODES.has(lower.replace("_", "-"))) {
+		if (i === 0 && d.LANG_CODES.has(lower.replace("_", "-"))) {
 			out("語言代碼", "第一層是語言代碼，代表這是多語系網站，換掉它通常就能切換語言。", "guess");
 			return;
 		}
-		if (/^\d+$/.test(d)) {
-			if (d.length === 4 && /^(19|20)\d\d$/.test(d)) out("可能是年份", "四位數字且落在 1900–2099，常見於依日期整理的文章路徑。", "guess");
+		if (/^\dec+$/.test(dec)) {
+			if (dec.length === 4 && /^(19|20)\dec\dec$/.test(dec)) out("可能是年份", "四位數字且落在 1900–2099，常見於依日期整理的文章路徑。", "guess");
 			else out("數字識別碼", "純數字，通常是文章、商品或使用者的 ID，也可能是頁碼。", "guess");
 			return;
 		}
-		if (UUID.test(d)) {
+		if (UUID.test(dec)) {
 			out("UUID", "標準格式的隨機識別碼，常用來代表單一資料、檔案或分享連結。", "guess");
 			return;
 		}
-		if (HEX.test(d)) {
-			const kind = d.length === 32 ? "長度與 MD5 雜湊相同" : d.length === 40 ? "長度與 SHA-1 雜湊相同" : d.length === 64 ? "長度與 SHA-256 雜湊相同" : "是一長串十六進位字元";
+		if (HEX.test(dec)) {
+			const kind = dec.length === 32 ? "長度與 MD5 雜湊相同" : dec.length === 40 ? "長度與 SHA-1 雜湊相同" : dec.length === 64 ? "長度與 SHA-256 雜湊相同" : "是一長串十六進位字元";
 			out("雜湊或識別碼", `${kind}，常見於檔案雜湊或隨機 ID。`, "guess");
 			return;
 		}
-		if (TOKENISH.test(d)) {
+		if (TOKENISH.test(dec)) {
 			out("隨機長字串", "看起來像識別碼、檔案 ID 或權杖。如果是「知道連結就能存取」的分享連結，把它轉貼出去就等於把權限一起交出去。", "guess");
 			return;
 		}
-		if (/[^\x00-\x7f]/.test(d)) {
+		if (/[^\x00-\x7f]/.test(dec)) {
 			out("非 ASCII 的路徑片段", "路徑裡含中文或其他文字，網址傳輸時會被編碼成 %XX 的形式。", "guess");
 			return;
 		}
-		if (SLUG.test(d)) {
+		if (SLUG.test(dec)) {
 			out("文章代稱（slug）", "用連字號串起來的英文字，通常是文章或頁面標題轉成的網址寫法。", "guess");
 			return;
 		}
@@ -424,7 +416,7 @@ function analyzePath(path: string, add: Add) {
 	});
 }
 
-function analyzeQuery(query: string, add: Add) {
+function analyzeQuery(query: string, add: Add, d: UrlDicts) {
 	if (query === "") {
 		add("query", "", "空的查詢字串", "問號後面沒有任何參數。", "plain");
 		return;
@@ -440,7 +432,7 @@ function analyzeQuery(query: string, add: Add) {
 		const key = k.toLowerCase();
 		seen.set(key, (seen.get(key) ?? 0) + 1);
 
-		const entry = QUERY_KEYS[key] ?? (key.startsWith("utm_") ? (["UTM 行銷追蹤參數", "行銷追蹤參數，對頁面內容沒有影響。"] as [string, string]) : undefined);
+		const entry = d.QUERY_KEYS[key] ?? (key.startsWith("utm_") ? (["UTM 行銷追蹤參數", "行銷追蹤參數，對頁面內容沒有影響。"] as [string, string]) : undefined);
 		let title = "一般參數";
 		let note = "字典中沒有這個參數名稱，通常是網站自訂的設定。";
 		let level: Level = "plain";
