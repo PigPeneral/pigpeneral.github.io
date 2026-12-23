@@ -1,0 +1,62 @@
+import type { UiTexts } from "../types";
+
+export const ui: UiTexts = {
+	documentTitle: { home: "Orion", url: "網址分析 · Orion" },
+	header: { brandLabel: "Orion 首頁", navLabel: "功能切換", home: "瀏覽器資訊", url: "網址分析" },
+	hero: {
+		caption: "你的瀏覽器，正在告訴這個網頁這些事。",
+		sourcePrefix: "這句話來自",
+		reroll: "換一句",
+		hint: "往下看，瀏覽器剛剛交出了什麼",
+	},
+	sectionNavLabel: "頁面段落",
+	sections: { top: "開始", now: "此刻的資訊", fingerprint: "指紋" },
+	categories: {
+		device: "裝置",
+		language: "語言",
+		screen: "螢幕",
+		browser: "瀏覽器狀態",
+		timezone: "時區",
+		connection: "連線",
+		url: "網址",
+	},
+	values: { notSupported: "此瀏覽器不支援", directVisit: "（直接造訪，無來源頁面）" },
+	home: {
+		nowTitle: "你沒有按任何東西，這些已經被讀到了",
+		nowLead: "下面每一項都來自瀏覽器內建的 JavaScript API，不需要權限，也不需要你同意。把滑鼠移到有底線的項目上（手機請點一下），可以看到它是什麼。",
+		basicTitle: "瀏覽器基本資訊",
+		basicSubtitle: "由 Navigator 與相關 API 提供",
+		fingerprintTitle: "更少人注意到的那一層",
+		fingerprintLead: "單看每一項都不起眼，組合起來卻足以把你的裝置從人群中認出來。這就是瀏覽器指紋。",
+		advancedTitle: "進階與指紋辨識資訊",
+		advancedSubtitle: "一般使用者較少意識到瀏覽器能提供這些內容",
+		scopeNote:
+			"Orion 只讀取你的瀏覽器交給任何網頁的內容。這裡是 GitHub Pages 上的展示與小工具，沒有後端，也不會蒐集或回傳這些資訊，所以看不到只有伺服器才拿得到的那一層，例如依 IP 推估的所在地區、連線層的特徵。",
+	},
+	urlPage: {
+		title: "這個網址，到底在說什麼？",
+		lead: "貼上任何網址，在不連線的情況下，把它拆開並說明每一段。",
+	},
+	analyzer: {
+		inputLabel: "要分析的網址",
+		placeholder: "貼上或輸入任何網址，例如 https://example.com/path?a=1#top",
+		viewLabel: "拆解後的網址",
+		samplesLabel: "試試看：",
+		samples: { search: "一般搜尋連結", suspicious: "可疑的登入連結", githubPages: "GitHub Pages", shortener: "短網址" },
+		empty: "輸入網址後，這裡會把它拆成一段一段，並用內建字典說明每一段是什麼。",
+		summary: (total, c) => `共拆出 {{${total}}} 項：已辨識 ${c.known}、推測 ${c.guess}、留意 ${c.warn}、無紀錄 ${c.plain}`,
+		parts: {
+			scheme: "通訊協定",
+			userinfo: "帳號資訊",
+			host: "主機",
+			port: "埠號",
+			path: "路徑",
+			query: "查詢參數",
+			fragment: "片段",
+			sep: "",
+			unknown: "整體",
+		},
+		levels: { known: "已辨識", guess: "推測", warn: "留意", plain: "無紀錄" },
+		fine: "分析只在你的瀏覽器裡，把輸入當成一般文字拆開、再和內建字典比對，不會連線，也不會送出你輸入的內容。「留意」是依常見手法做的統計式提示，不代表那個網址一定有問題；網址參數的意義可能因網站設定而不同，也可能被用來偽裝，結果僅供參考。字典沒有的部分只能標示為無紀錄。",
+	},
+};

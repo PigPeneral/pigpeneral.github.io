@@ -1,0 +1,32 @@
+import type { DataEntry } from "./types";
+
+export const SUBDOMAINS = {
+	www: {},
+	m: {},
+	mobile: {},
+	api: {},
+	cdn: {},
+	static: {},
+	assets: {},
+	img: {},
+	images: {},
+	blog: {},
+	mail: {},
+	docs: {},
+	dev: { level: "guess" },
+	staging: { level: "guess" },
+	test: { level: "guess" },
+	admin: { level: "guess" },
+	login: { level: "guess" },
+	accounts: {},
+	auth: {},
+	sso: {},
+	shop: {},
+	support: {},
+	app: {},
+	git: {},
+	vpn: { level: "guess" },
+	ftp: { level: "guess" },
+	secure: { level: "guess" },
+} as const satisfies Record<string | number, DataEntry>;
+export type SubdomainKey = keyof typeof SUBDOMAINS;

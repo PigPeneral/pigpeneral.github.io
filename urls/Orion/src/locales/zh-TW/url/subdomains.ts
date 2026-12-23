@@ -1,0 +1,32 @@
+import type { Entry } from "../../types";
+import type { SubdomainKey } from "../../../datas/url/subdomains";
+
+export const subdomains: Record<SubdomainKey, Entry> = {
+	www: { title: "www", note: "歷史上用來代表「全球資訊網」的慣例前綴，通常與不加 www 的網址指向同一個網站。" },
+	m: { title: "行動版網站", note: "「m」通常代表手機版頁面。" },
+	mobile: { title: "行動版網站", note: "手機版頁面。" },
+	api: { title: "API 服務", note: "給程式呼叫的資料介面，不是給人直接閱讀的頁面。" },
+	cdn: { title: "內容傳遞網路", note: "專門放圖片、腳本等靜態檔案的加速節點。" },
+	static: { title: "靜態資源", note: "放圖片、樣式、腳本等不常變動的檔案。" },
+	assets: { title: "靜態資源", note: "放圖片、樣式、腳本等檔案。" },
+	img: { title: "圖片伺服器", note: "專門放圖片。" },
+	images: { title: "圖片伺服器", note: "專門放圖片。" },
+	blog: { title: "部落格", note: "網站的部落格區。" },
+	mail: { title: "郵件服務", note: "郵件相關服務。" },
+	docs: { title: "文件", note: "說明文件或線上文件。" },
+	dev: { title: "開發環境", note: "開發中的版本，內容可能不穩定。" },
+	staging: { title: "預備環境", note: "正式上線前的測試版本。" },
+	test: { title: "測試環境", note: "測試用的版本。" },
+	admin: { title: "管理後台", note: "管理介面，一般使用者不需要接觸。" },
+	login: { title: "登入頁面", note: "要求輸入帳號密碼的地方，是釣魚網站最常模仿的對象。" },
+	accounts: { title: "帳號服務", note: "管理帳號與登入的服務。" },
+	auth: { title: "驗證服務", note: "負責登入驗證的服務。" },
+	sso: { title: "單一登入", note: "用一組帳號登入多個服務。" },
+	shop: { title: "商店", note: "網站的購物區。" },
+	support: { title: "客服中心", note: "客服與說明。" },
+	app: { title: "應用程式", note: "網站的應用程式本體。" },
+	git: { title: "Git 服務", note: "程式碼版本控制相關服務。" },
+	vpn: { title: "VPN 入口", note: "遠端連線入口。" },
+	ftp: { title: "檔案傳輸", note: "檔案傳輸服務。" },
+	secure: { title: "「secure」前綴", note: "字面上像是「安全」，但這只是一個名稱，並不代表真的比較安全；釣魚網址反而很愛用。" },
+};
