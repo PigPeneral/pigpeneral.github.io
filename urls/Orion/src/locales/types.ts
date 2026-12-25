@@ -14,6 +14,7 @@ import type { ExtensionKey } from "../datas/url/extensions";
 import type { QueryKey } from "../datas/url/queryKeys";
 import type { Level } from "../datas/url/types";
 import type { PartKey } from "../utils/analyzeUrl";
+import type { AnalysisTexts } from "../utils/analysisTypes";
 
 export interface Entry {
 	title: string;
@@ -90,4 +91,5 @@ export interface Texts {
 	browser: BrowserTexts;
 	greetings: GreetingTexts;
 	url: UrlTexts;
+	analysis: AnalysisTexts;
 }

@@ -27,8 +27,6 @@
 	--space-m: clamp(1rem, 0.833rem + 0.833vw, 1.5rem); /* 16 → 24px */
 	--space-l: clamp(2rem, 1.333rem + 3.333vw, 4rem); /* 32 → 64px */
 
-	/* 中文每個字約 1em 寬，所以 32em ≈ 每行 32 字，是舒適的行長 */
-	--measure: 32em;
 	--header-h: 3.5rem;
 
 	color-scheme: dark;

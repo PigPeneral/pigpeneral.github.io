@@ -15,7 +15,8 @@
 	border-radius: 10px;
 	color: var(--text-main);
 	font-family: var(--mono);
-	font-size: var(--step--1);
+	/* 至少 16px：iOS Safari 對小於 16px 的輸入框，聚焦時會自動放大整個畫面 */
+	font-size: max(16px, var(--step-0));
 	line-height: 1.6;
 	word-break: break-all;
 }

@@ -1,14 +1,14 @@
 {
   "name": "orion",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.7.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-	"test": "vitest run"
+    "test": "vitest run"
   },
   "dependencies": {
     "react": "^19.2.8",

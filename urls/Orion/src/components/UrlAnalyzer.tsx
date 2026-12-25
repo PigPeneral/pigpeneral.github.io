@@ -3,6 +3,7 @@ import { analyzeUrl } from "../utils/analyzeUrl";
 import { buildUrlDicts } from "../datas/url/build";
 import { useTexts } from "../locales/LocaleContext";
 import { parseEmphasis } from "../utils/richText";
+import { resolveFinding } from "../utils/resolveFinding";
 import type { SampleId } from "../locales/types";
 import type { PartKey } from "../utils/analyzeUrl";
 import type { Level } from "../datas/url/types";
@@ -20,7 +21,7 @@ const SAMPLE_IDS = Object.keys(SAMPLE_URLS) as SampleId[];
 const LEGEND: PartKey[] = ["scheme", "userinfo", "host", "port", "path", "query", "fragment"];
 
 export const UrlAnalyzer = () => {
-	const { ui, url } = useTexts();
+	const { ui, url, analysis } = useTexts();
 	const a = ui.analyzer;
 	const dicts = useMemo(() => buildUrlDicts(url), [url]);
 	const [value, setValue] = useState(SAMPLE_URLS.search);
@@ -83,19 +84,22 @@ export const UrlAnalyzer = () => {
 					</p>
 
 					<ul className={styles.list}>
-						{result.findings.map((f, i) => (
+						{result.findings.map((f, i) => {
+							const { title, note } = resolveFinding(f, analysis);
+							return (
 							<li key={i} className={`${styles.item} ${styles[`lv_${f.level}`]}`}>
 								<span className={`${styles.partTag} ${styles[`p_${f.part}`]}`}>{a.parts[f.part]}</span>
 								<div className={styles.body}>
 									<div className={styles.titleRow}>
-										<span className={styles.title}>{f.title}</span>
+										<span className={styles.title}>{title}</span>
 										<span className={`${styles.level} ${styles[`level_${f.level}`]}`}>{a.levels[f.level]}</span>
 									</div>
 									{f.raw && <code className={styles.raw}>{f.raw}</code>}
-									<p className={styles.note}>{f.note}</p>
+									<p className={styles.note}>{note}</p>
 								</div>
 							</li>
-						))}
+							);
+						})}
 					</ul>
 				</>
 			)}

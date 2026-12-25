@@ -1,19 +1,34 @@
-// 網址靜態分析：把輸入當成純字串拆解，只比對 datas/urlDict.ts 的字典。
+// 網址靜態分析：把輸入當成純字串拆解，只比對 datas/url 的字典。
 // 這個檔案不使用 fetch、不建立任何連線，也不呼叫 new URL()（避免不合法網址直接丟例外）。
+// 它也不組句子：只回報「代碼 + 參數」（見 analysisTypes.ts），句子由 locales 負責。
 
 import type { UrlDicts } from "../datas/url/build";
 import type { Level } from "../datas/url/types";
+import type { AnalysisCode, AnalysisParams } from "./analysisTypes";
 
 export type { Level };
 export type PartKey = "scheme" | "userinfo" | "host" | "port" | "path" | "query" | "fragment" | "sep" | "unknown";
 
-export interface Finding {
+interface FindingBase {
 	part: PartKey;
 	raw: string;
+	level: Level;
+	decoded?: string; // 原文經過百分比編碼時，解碼後的內容
+}
+
+// 來自字典的發現：標題與說明已由字典（目前語言）提供
+export interface TextFinding extends FindingBase {
+	kind: "text";
 	title: string;
 	note: string;
-	level: Level;
 }
+
+// 分析器自己判斷出的發現：代碼 + 參數
+export type CodeFinding = {
+	[C in AnalysisCode]: FindingBase & { kind: "code"; code: C; params: AnalysisParams[C] };
+}[AnalysisCode];
+
+export type Finding = TextFinding | CodeFinding;
 
 export interface Segment {
 	part: PartKey;
@@ -25,7 +40,13 @@ export interface UrlAnalysis {
 	findings: Finding[];
 }
 
-type Add = (part: PartKey, raw: string, title: string, note: string, level?: Level) => void;
+type NoParams = Record<string, never>;
+type Args<C extends AnalysisCode> = NoParams extends AnalysisParams[C] ? [params?: AnalysisParams[C]] : [params: AnalysisParams[C]];
+
+interface Add {
+	code: <C extends AnalysisCode>(part: PartKey, raw: string, level: Level, code: C, ...args: Args<C>) => Finding;
+	text: (part: PartKey, raw: string, level: Level, title: string, note: string) => Finding;
+}
 
 const decPath = (s: string) => {
 	try {
@@ -43,19 +64,24 @@ export function analyzeUrl(input: string, d: UrlDicts): UrlAnalysis | null {
 
 	const segments: Segment[] = [];
 	const findings: Finding[] = [];
-	const add: Add = (part, text, title, note, level = "known") => {
-		findings.push({ part, raw: text, title, note, level });
+	const add: Add = {
+		code: (part, text, level, code, ...args) => {
+			const f = { kind: "code", part, raw: text, level, code, params: args[0] ?? {} } as Finding;
+			findings.push(f);
+			return f;
+		},
+		text: (part, text, level, title, note) => {
+			const f: Finding = { kind: "text", part, raw: text, level, title, note };
+			findings.push(f);
+			return f;
+		},
 	};
 	const seg = (part: PartKey, text: string) => {
 		if (text) segments.push({ part, text });
 	};
 
-	if (/\s/.test(raw)) {
-		add("unknown", clip(raw, 24), "含有空白字元", "合法的網址不會直接包含空白，空白應該被編碼成 %20。複製時多帶了空白或換行很常見，以下仍照字面分析。", "guess");
-	}
-	if (raw.length > 300) {
-		add("unknown", clip(raw, 24), "網址非常長", `共 ${raw.length} 個字元。過長的網址常見於夾帶大量追蹤參數、巢狀轉址或編碼過的內容。`, "guess");
-	}
+	if (/\s/.test(raw)) add.code("unknown", clip(raw, 24), "guess", "spaces");
+	if (raw.length > 300) add.code("unknown", clip(raw, 24), "guess", "longUrl", { length: raw.length });
 
 	// ---- 1. 通訊協定 ----
 	let rest = raw;
@@ -83,9 +109,9 @@ export function analyzeUrl(input: string, d: UrlDicts): UrlAnalysis | null {
 		if (rest.startsWith("//")) {
 			seg("sep", "//");
 			rest = rest.slice(2);
-			add("scheme", "//", "省略通訊協定的網址", "開頭只有 //，瀏覽器會沿用目前頁面的協定（http 或 https）。", "guess");
+			add.code("scheme", "//", "guess", "protocolRelative");
 		} else {
-			add("scheme", "", "沒有寫通訊協定", "開頭沒有 http:// 或 https://。瀏覽器網址列會自動補上，但在別的地方它可能被當成相對路徑。以下推測最前面是主機名稱。", "guess");
+			add.code("scheme", "", "guess", "noScheme");
 		}
 	}
 
@@ -151,37 +177,22 @@ export function analyzeUrl(input: string, d: UrlDicts): UrlAnalysis | null {
 
 function analyzeScheme(scheme: string, add: Add, d: UrlDicts) {
 	const e = d.SCHEMES[scheme.toLowerCase()];
-	if (e) {
-		add("scheme", scheme, e[0], e[1], e[2] ?? "known");
-	} else {
-		add("scheme", scheme, "不常見的通訊協定", `「${scheme}」不在字典中，可能是某個應用程式自訂的協定（例如 steam://、zoommtg://），點下去會交給對應的程式處理。`, "guess");
-	}
+	if (e) add.text("scheme", scheme, e[2] ?? "known", e[0], e[1]);
+	else add.code("scheme", scheme, "guess", "schemeUnknown", { scheme });
 }
 
 function analyzeOpaque(scheme: string, body: string, add: Add) {
-	if (scheme === "mailto") {
-		const addr = body.split("?")[0];
-		add("path", addr, "收件地址", `點下去會寫信給「${decPath(addr)}」。問號後面若有 subject、body，會預先填好主旨與內文。`, "known");
-	} else if (scheme === "tel" || scheme === "sms") {
-		add("path", body, "電話號碼", `號碼是「${decPath(body)}」。`, "known");
-	} else if (scheme === "javascript") {
-		add("path", clip(body), "要執行的程式碼", "這段文字會被當成 JavaScript 執行。除非你知道它在做什麼（例如自己建立的書籤小工具），否則不要點。", "warn");
-	} else if (scheme === "data") {
-		const mime = body.split(/[,;]/)[0] || "（未標示）";
-		add("path", clip(body, 40), "內嵌資料", `內容類型為「${mime}」。資料直接寫在網址裡，沒有指向任何伺服器；如果是 text/html，等於一整個網頁都藏在網址中。`, "warn");
-	} else {
-		add("path", clip(body), "協定後的內容", "此協定的內容不是一般的主機與路徑格式。", "plain");
-	}
+	if (scheme === "mailto") add.code("path", body.split("?")[0], "known", "mailto", { address: decPath(body.split("?")[0]) });
+	else if (scheme === "tel" || scheme === "sms") add.code("path", body, "known", "phoneNumber", { number: decPath(body) });
+	else if (scheme === "javascript") add.code("path", clip(body), "warn", "jsCode");
+	else if (scheme === "data") add.code("path", clip(body, 40), "warn", "dataUrl", { mime: body.split(/[,;]/)[0] || null });
+	else add.code("path", clip(body), "plain", "opaqueOther");
 }
 
 function analyzeUserinfo(userinfo: string, add: Add) {
-	if (userinfo.includes(":")) {
-		add("userinfo", userinfo, "帳號與密碼寫在網址裡", "「帳號:密碼@」是古老的寫法，密碼會以明文留在瀏覽紀錄與日誌中。真正要連去的主機是 @ 之後的部分。", "warn");
-	} else if (userinfo.includes(".")) {
-		add("userinfo", userinfo, "@ 前面看起來像網域", "@ 前面的內容是帳號資訊，瀏覽器真正連去的是 @ 後面的主機。把熟悉的網域寫在 @ 前面，是常見的偽裝手法。", "warn");
-	} else {
-		add("userinfo", userinfo, "帳號資訊", "@ 前面是登入用的帳號資訊，真正要連去的主機在 @ 之後。這種寫法現在很少見。", "warn");
-	}
+	if (userinfo.includes(":")) add.code("userinfo", userinfo, "warn", "userinfoPassword");
+	else if (userinfo.includes(".")) add.code("userinfo", userinfo, "warn", "userinfoDomainLike");
+	else add.code("userinfo", userinfo, "warn", "userinfoPlain");
 }
 
 const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
@@ -189,24 +200,20 @@ const ODD_IP = /^(0x[0-9a-f]+|\d+)(\.(0x[0-9a-f]+|\d+))*$/i;
 
 function analyzeHost(hostRaw: string, add: Add, d: UrlDicts) {
 	if (!hostRaw) {
-		add("host", "", "沒有主機名稱", "主機位置是空的，瀏覽器無法判斷要連去哪裡。", "warn");
+		add.code("host", "", "warn", "hostEmpty");
 		return;
 	}
-	if (hostRaw !== hostRaw.toLowerCase()) {
-		add("host", hostRaw, "大小寫混用", "網域名稱不分大小寫，ExAmple.COM 與 example.com 是同一個地方。", "plain");
-	}
-	if (hostRaw.endsWith(".")) {
-		add("host", ".", "結尾多了一個點", "這是完整網域（FQDN）的寫法，仍然有效。", "guess");
-	}
+	if (hostRaw !== hostRaw.toLowerCase()) add.code("host", hostRaw, "plain", "mixedCase");
+	if (hostRaw.endsWith(".")) add.code("host", ".", "guess", "trailingDot");
 	const host = hostRaw.replace(/\.$/, "").toLowerCase();
 
 	if (host.startsWith("[")) {
-		if (host === "[::1]") add("host", host, "IPv6 本機位址", "等同於 localhost，指向你自己的電腦。");
-		else add("host", host, "IPv6 位址", "直接用 IPv6 位址連線，而不是網域名稱。正規服務對外很少這樣寫。", "warn");
+		if (host === "[::1]") add.code("host", host, "known", "ipv6Loopback");
+		else add.code("host", host, "warn", "ipv6Other");
 		return;
 	}
 	if (host === "localhost" || host.endsWith(".localhost")) {
-		add("host", host, "本機（localhost）", "指向你自己的電腦，不會連到網際網路。常見於開發測試。");
+		add.code("host", host, "known", "localhost");
 		return;
 	}
 
@@ -214,16 +221,15 @@ function analyzeHost(hostRaw: string, add: Add, d: UrlDicts) {
 	if (m && m.slice(1).every((n) => Number(n) <= 255)) {
 		const a = Number(m[1]);
 		const b = Number(m[2]);
-		if (a === 127) add("host", host, "本機位址（loopback）", "127.x.x.x 都指向你自己的電腦。");
-		else if (a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168))
-			add("host", host, "私有網路位址", "這類位址只在區域網路（家裡、公司內網）有效，外面的人連不到。如果是別人傳給你的，這個連結對你多半打不開。", "guess");
-		else if (a === 169 && b === 254) add("host", host, "自動配置位址", "169.254.x.x 是裝置拿不到正常 IP 時自行配置的位址。", "guess");
-		else if (a === 0) add("host", host, "未指定位址", "0.0.0.0 表示「所有位址」，不是一個可連線的目的地。", "guess");
-		else add("host", host, "直接使用 IP 位址", "正規服務對外通常使用網域名稱。以 IP 直連常見於測試伺服器，也常見於釣魚與惡意連結。這只是統計特徵，不代表一定有問題。", "warn");
+		if (a === 127) add.code("host", host, "known", "ipLoopback");
+		else if (a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)) add.code("host", host, "guess", "ipPrivate");
+		else if (a === 169 && b === 254) add.code("host", host, "guess", "ipLinkLocal");
+		else if (a === 0) add.code("host", host, "guess", "ipUnspecified");
+		else add.code("host", host, "warn", "ipPublic");
 		return;
 	}
 	if (ODD_IP.test(host)) {
-		add("host", host, "非標準的 IP 寫法", "看起來是把 IP 位址寫成十進位整數、十六進位或不完整的格式。瀏覽器多半仍能解析，但正常網站不會這樣寫，常用來躲避肉眼檢查。", "warn");
+		add.code("host", host, "warn", "ipOdd");
 		return;
 	}
 
@@ -233,20 +239,14 @@ function analyzeHost(hostRaw: string, add: Add, d: UrlDicts) {
 function analyzeDomain(host: string, add: Add, d: UrlDicts) {
 	const labels = host.split(".");
 
-	if (labels.some((l) => l === "")) {
-		add("host", host, "出現連續的點或空白標籤", "網域名稱中不應該有空的區段，這個網址格式可能有誤。", "warn");
-	}
+	if (labels.some((l) => l === "")) add.code("host", host, "warn", "emptyLabel");
 	if (labels.length === 1) {
-		add("host", host, "單一標籤主機名稱", "名稱裡沒有點，通常是內網主機（如 nas、router）或只是打字不完整。", "guess");
+		add.code("host", host, "guess", "singleLabel");
 		return;
 	}
-	if (/[^\x00-\x7f]/.test(host)) {
-		add("host", host, "含有非 ASCII 字元", "網域直接使用了中文或其他文字。要小心有些字母外觀和英文字母幾乎一樣（例如西里爾字母的 а），可以拿來偽造知名網站。", "warn");
-	}
+	if (/[^\x00-\x7f]/.test(host)) add.code("host", host, "warn", "nonAscii");
 	const puny = labels.filter((l) => l.startsWith("xn--"));
-	if (puny.length) {
-		add("host", puny.join("."), "Punycode 編碼的網域", "xn-- 開頭代表這一段原本含有非英文字元。外觀像知名網站的網域，可能是用形狀相近的字母拼成，需要特別確認。", "warn");
-	}
+	if (puny.length) add.code("host", puny.join("."), "warn", "punycode");
 
 	// 找出「註冊網域」：先看共用託管平台，再看二級公共後綴
 	const last2 = labels.slice(-2).join(".");
@@ -256,31 +256,24 @@ function analyzeDomain(host: string, add: Add, d: UrlDicts) {
 	const second = d.SECOND_LEVEL[last2];
 
 	const tldEntry = d.TLDS[tld];
-	if (tldEntry) add("host", `.${tld}`, tldEntry[0], tldEntry[1], tldEntry[2] ?? "known");
-	else add("host", `.${tld}`, "不在字典中的頂級網域", `「.${tld}」沒有收錄在字典裡，可能是較新或較冷門的網域後綴。`, "guess");
+	if (tldEntry) add.text("host", `.${tld}`, tldEntry[2] ?? "known", tldEntry[0], tldEntry[1]);
+	else add.code("host", `.${tld}`, "guess", "unknownTld", { tld });
 
 	if (hosting) {
 		registrable = labels.length >= 3 ? labels.slice(-3).join(".") : host;
-		add("host", last2, hosting[0], hosting[1], hosting[2] ?? "known");
-		if (labels.length >= 3) {
-			add("host", labels[labels.length - 3], "子網域是使用者自取的名稱", `在這種平台上，「${labels[labels.length - 3]}」是使用者自己選的名稱，任何人都能註冊，不能代表平台本身。`, "known");
-		}
+		add.text("host", last2, hosting[2] ?? "known", hosting[0], hosting[1]);
+		if (labels.length >= 3) add.code("host", labels[labels.length - 3], "known", "hostingOwner", { owner: labels[labels.length - 3] });
 	} else if (second) {
 		registrable = labels.length >= 3 ? labels.slice(-3).join(".") : host;
-		add("host", last2, `.${last2}`, `${second}。「${last2}」整段是公共後綴，真正的註冊名稱在它左邊。`, "known");
+		add.code("host", last2, "known", "secondLevel", { suffix: last2, desc: second });
 	}
 
 	if (!hosting) {
 		const site = d.KNOWN_SITES[registrable];
 		const nameLabel = registrable.split(".")[0];
-		if (site) {
-			add("host", registrable, `已辨識：${site.name}`, site.short ? `${site.note}短網址會把真正的目的地藏起來，點開前無法得知會去哪裡。` : site.note, site.short ? "warn" : "known");
-		} else {
-			add("host", registrable, "主要網域（註冊名稱）", `「${nameLabel}」是這個網址實際註冊的名稱，字典中沒有它的紀錄，無法判斷是什麼網站。`, "plain");
-		}
-		if (!nameLabel.startsWith("xn--") && (nameLabel.match(/-/g) ?? []).length >= 3) {
-			add("host", nameLabel, "名稱中連字號很多", "網域名稱裡用很多連字號串接字詞，是拼湊式假網址常見的特徵。", "guess");
-		}
+		if (site) add.code("host", registrable, site.short ? "warn" : "known", "knownSite", { name: site.name, note: site.note, short: !!site.short });
+		else add.code("host", registrable, "plain", "registrableUnknown", { label: nameLabel });
+		if (!nameLabel.startsWith("xn--") && (nameLabel.match(/-/g) ?? []).length >= 3) add.code("host", nameLabel, "guess", "hyphenHeavy");
 	}
 
 	// 子網域
@@ -289,54 +282,41 @@ function analyzeDomain(host: string, add: Add, d: UrlDicts) {
 	const unknownSubs: string[] = [];
 	for (const s of subs) {
 		const e = d.SUBDOMAINS[s];
-		if (e) add("host", s, `子網域：${e[0]}`, e[1], e[2] ?? "known");
+		if (e) add.code("host", s, e[2] ?? "known", "subdomain", { title: e[0], note: e[1] });
 		else unknownSubs.push(s);
 	}
-	if (unknownSubs.length) {
-		add("host", unknownSubs.join("."), "其他子網域", "字典中沒有這些名稱，通常是網站自己切分的服務或區域。", "plain");
-	}
-	if (subs.length >= 4) {
-		add("host", subs.join("."), "子網域層數很多", "層層疊疊的子網域會把真正的註冊網域擠到最後面，讓人誤以為前面出現的名字才是網站本身。", "guess");
-	}
+	if (unknownSubs.length) add.code("host", unknownSubs.join("."), "plain", "otherSubdomains");
+	if (subs.length >= 4) add.code("host", subs.join("."), "guess", "manySubdomains");
 
-	// 品牌名稱出現在非官方網域
-	// 託管平台本身的名稱（例如 github.io 的 github）不算品牌冒用
+	// 品牌名稱出現在非官方網域。託管平台本身的名稱（例如 github.io 的 github）不算
 	const brandScope = hosting ? labels.slice(0, -2).join(".") : host;
 	const tokens = brandScope.split(/[.-]/);
 	for (const [brand, name] of d.BRANDS) {
 		if (tokens.includes(brand) && d.KNOWN_SITES[registrable]?.brand !== brand) {
-			add("host", brand, `網址中出現「${name}」，但網域不是官方的`, `網域真正的註冊名稱是「${registrable}」。品牌名稱出現在子網域或其他位置，是假冒網站常見的手法；也可能只是剛好同名。請以註冊網域為準。`, "warn");
+			add.code("host", brand, "warn", "brandMismatch", { name, registrable });
 			break;
 		}
 	}
 	const phish = tokens.filter((t) => d.PHISH_WORDS.has(t));
-	if (phish.length) {
-		add("host", [...new Set(phish)].join(", "), "含有常見於釣魚網址的字眼", "這些字在釣魚網址中出現頻率偏高，只是統計上的特徵，正常網站也會用。", "guess");
-	}
+	if (phish.length) add.code("host", [...new Set(phish)].join(", "), "guess", "phishWords");
 }
 
 function analyzePort(port: string, scheme: string | null, add: Add, d: UrlDicts) {
 	if (port === "") {
-		add("port", "", "埠號是空的", "冒號後面沒有數字，瀏覽器會改用預設埠。", "guess");
+		add.code("port", "", "guess", "portEmpty");
 		return;
 	}
 	const n = Number(port);
 	if (n > 65535) {
-		add("port", port, "無效的埠號", "埠號最大只到 65535。", "warn");
+		add.code("port", port, "warn", "portInvalid");
 		return;
 	}
 	const def = scheme ? d.DEFAULT_PORTS[scheme.toLowerCase()] : undefined;
 	const p = d.PORTS[n];
-	if (def === n) {
-		add("port", port, "預設埠", `這是 ${scheme} 的預設埠，通常會省略不寫。`, "known");
-	} else if (p) {
-		add("port", port, p[0], p[1], p[2] ?? "known");
-	} else {
-		add("port", port, "非標準埠", "不是常見服務的埠號，可能是開發中的伺服器、管理介面或自架服務。", "plain");
-	}
-	if (scheme?.toLowerCase() === "https" && n === 80) {
-		add("port", port, "https 搭配 80 埠", "80 是未加密 HTTP 的預設埠，與 https 搭配很少見，可能是設定錯誤。", "guess");
-	}
+	if (def === n) add.code("port", port, "known", "portDefault", { scheme: scheme ?? "" });
+	else if (p) add.text("port", port, p[2] ?? "known", p[0], p[1]);
+	else add.code("port", port, "plain", "portNonStandard");
+	if (scheme?.toLowerCase() === "https" && n === 80) add.code("port", port, "guess", "httpsPort80");
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -346,79 +326,57 @@ const SLUG = /^[a-z0-9]+(-[a-z0-9]+)+$/i;
 
 function analyzePath(path: string, add: Add, d: UrlDicts) {
 	if (path === "") {
-		add("path", "", "沒有路徑", "省略路徑時，瀏覽器會當作根目錄 /，也就是網站首頁。", "plain");
+		add.code("path", "", "plain", "pathNone");
 		return;
 	}
 	if (path === "/") {
-		add("path", "/", "根目錄", "網站首頁。", "plain");
+		add.code("path", "/", "plain", "pathRoot");
 		return;
 	}
 	const parts = path.split("/").filter(Boolean);
-	if (path.endsWith("/")) {
-		add("path", "/", "結尾斜線", "結尾的 / 通常表示這是一個資料夾（或目錄頁）。", "plain");
-	}
+	if (path.endsWith("/")) add.code("path", "/", "plain", "trailingSlash");
+
 	parts.forEach((s, i) => {
 		const dec = decPath(s);
 		const lower = dec.toLowerCase();
-		const encoded = dec !== s ? ` 原始寫法經過百分比編碼，解碼後是「${clip(dec)}」。` : "";
-		const out = (title: string, note: string, level: Level = "known") => add("path", s, title, note + encoded, level);
+		// 片段原本經過百分比編碼時，標上解碼後的內容（由語言檔決定怎麼說）
+		const mark = (f: Finding) => {
+			if (dec !== s) f.decoded = clip(dec);
+		};
+		const code = <C extends AnalysisCode>(level: Level, c: C, ...args: Args<C>) => mark(add.code("path", s, level, c, ...args));
+		const text = (level: Level, title: string, note: string) => mark(add.text("path", s, level, title, note));
 
-		if (dec.split("/").includes("..") || dec === ".") {
-			out("路徑回溯", "「..」代表上一層資料夾，出現在網址中可能是想讀取不該公開的檔案（路徑穿越攻擊）。", "warn");
-			return;
-		}
-		if (/\.(\w{2,5})\.(exe|scr|bat|cmd|js|vbs|ps1|msi|jar)$/i.test(dec)) {
-			out("雙重副檔名", "檔名用無害的副檔名（如 .pdf）當幌子，實際結尾卻是可執行檔，是常見的偽裝手法。", "warn");
-			return;
-		}
+		if (dec.split("/").includes("..") || dec === ".") return code("warn", "traversal");
+		if (/\.(\w{2,5})\.(exe|scr|bat|cmd|js|vbs|ps1|msi|jar)$/i.test(dec)) return code("warn", "doubleExt");
+
 		const word = d.PATH_WORDS[lower];
-		if (word) {
-			out(word[0], word[1], word[2] ?? "known");
-			return;
-		}
+		if (word) return text(word[2] ?? "known", word[0], word[1]);
+
 		const ext = lower.match(/\.([a-z0-9]{1,8})$/);
 		if (ext && i === parts.length - 1 && d.EXTENSIONS[ext[1]]) {
 			const e = d.EXTENSIONS[ext[1]];
-			out(e[0], e[1], e[2] ?? "known");
-			return;
+			return text(e[2] ?? "known", e[0], e[1]);
 		}
-		if (i === 0 && d.LANG_CODES.has(lower.replace("_", "-"))) {
-			out("語言代碼", "第一層是語言代碼，代表這是多語系網站，換掉它通常就能切換語言。", "guess");
-			return;
+		if (i === 0 && d.LANG_CODES.has(lower.replace("_", "-"))) return code("guess", "langCode");
+		if (/^\d+$/.test(dec)) {
+			if (dec.length === 4 && /^(19|20)\d\d$/.test(dec)) return code("guess", "year");
+			return code("guess", "numericId");
 		}
-		if (/^\dec+$/.test(dec)) {
-			if (dec.length === 4 && /^(19|20)\dec\dec$/.test(dec)) out("可能是年份", "四位數字且落在 1900–2099，常見於依日期整理的文章路徑。", "guess");
-			else out("數字識別碼", "純數字，通常是文章、商品或使用者的 ID，也可能是頁碼。", "guess");
-			return;
-		}
-		if (UUID.test(dec)) {
-			out("UUID", "標準格式的隨機識別碼，常用來代表單一資料、檔案或分享連結。", "guess");
-			return;
-		}
+		if (UUID.test(dec)) return code("guess", "uuid");
 		if (HEX.test(dec)) {
-			const kind = dec.length === 32 ? "長度與 MD5 雜湊相同" : dec.length === 40 ? "長度與 SHA-1 雜湊相同" : dec.length === 64 ? "長度與 SHA-256 雜湊相同" : "是一長串十六進位字元";
-			out("雜湊或識別碼", `${kind}，常見於檔案雜湊或隨機 ID。`, "guess");
-			return;
+			const kind = dec.length === 32 ? "md5" : dec.length === 40 ? "sha1" : dec.length === 64 ? "sha256" : "hex";
+			return code("guess", "hash", { kind });
 		}
-		if (TOKENISH.test(dec)) {
-			out("隨機長字串", "看起來像識別碼、檔案 ID 或權杖。如果是「知道連結就能存取」的分享連結，把它轉貼出去就等於把權限一起交出去。", "guess");
-			return;
-		}
-		if (/[^\x00-\x7f]/.test(dec)) {
-			out("非 ASCII 的路徑片段", "路徑裡含中文或其他文字，網址傳輸時會被編碼成 %XX 的形式。", "guess");
-			return;
-		}
-		if (SLUG.test(dec)) {
-			out("文章代稱（slug）", "用連字號串起來的英文字，通常是文章或頁面標題轉成的網址寫法。", "guess");
-			return;
-		}
-		out("字典中沒有紀錄", "可能是網站自訂的路徑、資料夾或名稱。", "plain");
+		if (TOKENISH.test(dec)) return code("guess", "token");
+		if (/[^\x00-\x7f]/.test(dec)) return code("guess", "nonAsciiSegment");
+		if (SLUG.test(dec)) return code("guess", "slug");
+		return code("plain", "unknownSegment");
 	});
 }
 
 function analyzeQuery(query: string, add: Add, d: UrlDicts) {
 	if (query === "") {
-		add("query", "", "空的查詢字串", "問號後面沒有任何參數。", "plain");
+		add.code("query", "", "plain", "queryEmpty");
 		return;
 	}
 	const pairs = query.split("&").filter(Boolean);
@@ -432,50 +390,36 @@ function analyzeQuery(query: string, add: Add, d: UrlDicts) {
 		const key = k.toLowerCase();
 		seen.set(key, (seen.get(key) ?? 0) + 1);
 
-		const entry = d.QUERY_KEYS[key] ?? (key.startsWith("utm_") ? (["UTM 行銷追蹤參數", "行銷追蹤參數，對頁面內容沒有影響。"] as [string, string]) : undefined);
-		let title = "一般參數";
-		let note = "字典中沒有這個參數名稱，通常是網站自訂的設定。";
-		let level: Level = "plain";
-		if (entry) {
-			title = entry[0];
-			note = entry[1];
-			level = entry[2] ?? "known";
-		} else if (vRaw === null) {
-			title = "沒有值的參數";
-			note = "只有名稱、沒有等號與值，常被當成開關使用。";
-		}
+		const entry = d.QUERY_KEYS[key];
+		// 字典沒收錄、但以 utm_ 開頭的參數，同樣視為已辨識的追蹤參數
+		let level: Level = entry ? (entry[2] ?? "known") : key.startsWith("utm_") ? "known" : "plain";
+		const nested = /^[a-z][a-z0-9+.-]*:\/\//i.test(v) || /^\/\//.test(v);
+		const jwt = /^eyJ[\w-]+\.[\w-]+\.[\w-]*$/.test(v);
+		if (nested && (level === "plain" || level === "known")) level = "guess";
+		if (jwt) level = "warn";
 
-		if (/^[a-z][a-z0-9+.-]*:\/\//i.test(v) || /^\/\//.test(v)) {
-			note += " 值本身是另一個網址，這是巢狀網址，實際會去的地方要看它。";
-			if (level === "plain" || level === "known") level = "guess";
-		}
-		if (/^eyJ[\w-]+\.[\w-]+\.[\w-]*$/.test(v)) {
-			note += " 值的格式是 JWT（JSON Web Token），通常代表登入身分，不應該被分享。";
-			level = "warn";
-		}
-		if (vRaw !== null && v !== vRaw) note += ` 解碼後的值：「${clip(v)}」。`;
-
-		add("query", clip(p, 80), `${k}：${title}`, note, level);
+		add.code("query", clip(p, 80), level, "queryParam", {
+			key: k,
+			entry: entry ? { title: entry[0], note: entry[1] } : null,
+			utmPrefix: !entry && key.startsWith("utm_"),
+			noValue: vRaw === null,
+			nested,
+			jwt,
+			decodedValue: vRaw !== null && v !== vRaw ? clip(v) : null,
+		});
 	});
 
-	if (pairs.length > 40) add("query", "", "參數數量很多", `共 ${pairs.length} 個參數，只列出前 40 個。`, "guess");
-	for (const [k, n] of seen) {
-		if (n > 1) add("query", k, "重複的參數名稱", `「${k}」出現了 ${n} 次。有些伺服器取第一個、有些取最後一個，這種差異有時會被用來繞過檢查。`, "guess");
+	if (pairs.length > 40) add.code("query", "", "guess", "queryTruncated", { count: pairs.length });
+	for (const [key, count] of seen) {
+		if (count > 1) add.code("query", key, "guess", "duplicateKey", { key, count });
 	}
 }
 
 function analyzeFragment(f: string, add: Add) {
-	if (f === "") {
-		add("fragment", "", "空的片段", "只有一個 #，後面沒有內容。", "plain");
-	} else if (/^(access_token|id_token|token|code|state)=/i.test(f)) {
-		add("fragment", clip(f, 40), "片段中帶有權杖或授權碼", "OAuth 的隱含流程會把權杖放在 # 後面。它不會被送到伺服器，但頁面上的腳本讀得到，也會留在瀏覽紀錄中，不要把這串連結貼給別人。", "warn");
-	} else if (f.startsWith(":~:text=")) {
-		add("fragment", clip(f, 40), "文字片段（Text Fragment）", "瀏覽器會捲動到並標示頁面上符合的文字。常見於搜尋結果與分享選取內容的連結。");
-	} else if (/^!?\//.test(f)) {
-		add("fragment", clip(f, 40), "雜湊路由", "看起來像單頁應用程式（SPA）用 # 做的前端路由，同一個 HTML 檔，由 JavaScript 依 # 後面的內容切換畫面。", "guess");
-	} else if (f.includes("=")) {
-		add("fragment", clip(f, 40), "鍵值型片段", "# 後面像是 key=value 的格式，通常是前端程式自己約定的狀態。", "guess");
-	} else {
-		add("fragment", clip(f, 40), "頁內錨點", `指向頁面中 id 為「${decPath(f)}」的位置。片段不會被送到伺服器，只由瀏覽器用來捲動，頁面上的 JavaScript 則可以讀到它。`);
-	}
+	if (f === "") add.code("fragment", "", "plain", "fragEmpty");
+	else if (/^(access_token|id_token|token|code|state)=/i.test(f)) add.code("fragment", clip(f, 40), "warn", "fragToken");
+	else if (f.startsWith(":~:text=")) add.code("fragment", clip(f, 40), "known", "fragTextDirective");
+	else if (/^!?\//.test(f)) add.code("fragment", clip(f, 40), "guess", "fragHashRoute");
+	else if (f.includes("=")) add.code("fragment", clip(f, 40), "guess", "fragKeyValue");
+	else add.code("fragment", clip(f, 40), "known", "fragAnchor", { id: decPath(f) });
 }
